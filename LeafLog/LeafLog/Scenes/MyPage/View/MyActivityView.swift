@@ -52,6 +52,8 @@ final class MyActivityView: UIView {
         collectionView.rx.loadNextPage
     }
 
+    let refreshControl = UIRefreshControl()
+
     private lazy var collectionView = UICollectionView(
         frame: .zero,
         collectionViewLayout: makeCollectionViewLayout()
@@ -107,6 +109,8 @@ final class MyActivityView: UIView {
         super.init(frame: frame)
         _ = cellRegistration
         backgroundColor = .white
+        collectionView.refreshControl = refreshControl
+        collectionView.backgroundView = emptyView
         setupUI()
         configureSortButton(sort: .latestFirst)
     }
@@ -130,10 +134,7 @@ final class MyActivityView: UIView {
         self.authorProfileImageURLs = authorProfileImageURLs
         self.postImageURLs = postImageURLs
 
-        let isEmpty = posts.isEmpty
-        collectionView.isHidden = isEmpty
-
-        if isEmpty {
+        if posts.isEmpty {
             emptyView.configure(for: tab)
         }
 
@@ -178,8 +179,7 @@ final class MyActivityView: UIView {
             segmentedControl,
             sectionTitleLabel,
             sortButton,
-            collectionView,
-            emptyView
+            collectionView
         ].forEach(addSubview)
 
         headerView.snp.makeConstraints {
@@ -211,10 +211,6 @@ final class MyActivityView: UIView {
             $0.bottom.equalToSuperview()
         }
 
-        emptyView.snp.makeConstraints {
-            $0.top.equalTo(sectionTitleLabel.snp.bottom).offset(10)
-            $0.horizontalEdges.bottom.equalToSuperview()
-        }
     }
 
     private func makeCollectionViewLayout() -> UICollectionViewCompositionalLayout {
