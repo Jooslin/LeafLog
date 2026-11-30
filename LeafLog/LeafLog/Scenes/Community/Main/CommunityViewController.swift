@@ -17,7 +17,6 @@ final class CommunityViewController: BaseViewController, View {
     }
 
     override func viewDidLoad() {
-        maximumDynamicTypeCategory = .accessibilityLarge
         super.viewDidLoad()
     }
 
@@ -33,7 +32,14 @@ final class CommunityViewController: BaseViewController, View {
 
     private func bindAction(reactor: CommunityReactor) {
         rx.viewWillAppear
+            .take(1)
             .map { _ in CommunityReactor.Action.viewWillAppear }
+            .bind(to: reactor.action)
+            .disposed(by: disposeBag)
+
+        rx.viewWillAppear
+            .skip(1)
+            .map { _ in CommunityReactor.Action.refreshUnreadNotificationState }
             .bind(to: reactor.action)
             .disposed(by: disposeBag)
 
