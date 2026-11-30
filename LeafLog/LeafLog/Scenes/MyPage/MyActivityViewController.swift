@@ -26,8 +26,22 @@ final class MyActivityViewController: BaseViewController, View {
             .disposed(by: disposeBag)
 
         rx.viewWillAppear
+            .take(1)
             .map { _ in CommunityReactor.Action.viewWillAppear }
             .bind(to: reactor.action)
+            .disposed(by: disposeBag)
+
+        myActivityView.refreshControl.rx.controlEvent(.valueChanged)
+            .map { CommunityReactor.Action.refresh }
+            .bind(to: reactor.action)
+            .disposed(by: disposeBag)
+
+        reactor.state
+            .map(\.isRefreshing)
+            .distinctUntilChanged()
+            .filter { !$0 }
+            .asDriver(onErrorDriveWith: .empty())
+            .drive { [weak self] _ in self?.myActivityView.refreshControl.endRefreshing() }
             .disposed(by: disposeBag)
 
         myActivityView.loadNextPage
