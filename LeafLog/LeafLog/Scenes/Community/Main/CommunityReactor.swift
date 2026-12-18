@@ -36,7 +36,9 @@ final class CommunityReactor: Reactor {
             authorProfileImageURLs: [UUID: URL],
             postImageURLs: [UUID: URL]
         )
-        case setHasUnreadNotification(Bool)
+        case beginUnreadCheck(UUID)
+        case finishUnreadCheck(UUID, Bool?)
+        case markNotificationUnread
         case setErrorMessage(String)
     }
 
@@ -50,6 +52,7 @@ final class CommunityReactor: Reactor {
         var authorProfileImageURLs: [UUID: URL] = [:]
         var postImageURLs: [UUID: URL] = [:]
         var hasUnreadNotification = false
+        var activeUnreadRequestID: UUID?
         var isRefreshing = false
         var activeRequestID: UUID?
         var isLoadingPage = false
@@ -89,7 +92,7 @@ final class CommunityReactor: Reactor {
         switch action {
         case .viewWillAppear:
             let reload = currentState.needsFeedRefresh && !currentState.isLoadingPage
-            return .concat(
+            return .merge(
                 reload ? loadPage(reset: true, category: currentState.selectedCategory) : .empty(),
                 currentState.scope == .all ? refreshUnreadNotificationState() : .empty()
             )
@@ -121,7 +124,7 @@ final class CommunityReactor: Reactor {
             return loadPage(reset: true, category: nil, scope: scope, ascending: ascending)
 
         case .remoteNotificationReceived:
-            return refreshUnreadNotificationState()
+            return .just(.markNotificationUnread)
         }
     }
 
@@ -209,8 +212,20 @@ final class CommunityReactor: Reactor {
                 newState.errorMessage = message
             }
 
-        case .setHasUnreadNotification(let hasUnreadNotification):
-            newState.hasUnreadNotification = hasUnreadNotification
+        case let .beginUnreadCheck(requestID):
+            newState.activeUnreadRequestID = requestID
+
+        case let .finishUnreadCheck(requestID, hasUnread):
+            guard state.activeUnreadRequestID == requestID else { return state }
+            newState.activeUnreadRequestID = nil
+            if let hasUnread {
+                newState.hasUnreadNotification = hasUnread
+            }
+
+        case .markNotificationUnread:
+            // 푸시 수신 전에 시작된 조회 결과는 무시합니다.
+            newState.activeUnreadRequestID = nil
+            newState.hasUnreadNotification = true
 
         case .setErrorMessage(let message):
             newState.errorMessage = message
@@ -308,28 +323,14 @@ final class CommunityReactor: Reactor {
     }
 
     private func refreshUnreadNotificationState() -> Observable<Mutation> {
-        Observable.create { [weak self] observer in
-            let task = Task { [weak self] in
-                guard let self else {
-                    observer.onCompleted()
-                    return
-                }
-
-                do {
-                    let hasUnreadNotification =
-                        try await self.notificationDBManager.hasUnreadNotifications()
-                    observer.onNext(.setHasUnreadNotification(hasUnreadNotification))
-                } catch {
-                    // 알림 조회 실패는 커뮤니티 목록 표시를 막지 않습니다.
-                }
-
-                observer.onCompleted()
-            }
-
-            return Disposables.create {
-                task.cancel()
-            }
+        let requestID = UUID()
+        return Single<Bool>.create { [notificationDBManager] in
+            try await notificationDBManager.hasUnreadNotifications()
         }
+        .map { Mutation.finishUnreadCheck(requestID, $0) }
+        .asObservable()
+        .catchAndReturn(.finishUnreadCheck(requestID, nil))
+        .startWith(.beginUnreadCheck(requestID))
     }
 }
 
