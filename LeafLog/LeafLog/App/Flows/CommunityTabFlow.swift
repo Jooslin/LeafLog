@@ -19,6 +19,7 @@ import ReactorKit
 
 final class CommunityTabFlow: Flow {
     private let navigationController = UINavigationController()
+    private lazy var communityNavigator = CommunityPostNavigator(navigationController: navigationController)
     
     var root: any RxFlow.Presentable { navigationController }
     
@@ -45,22 +46,22 @@ final class CommunityTabFlow: Flow {
             )
 
         case .communityDetail(let postID):
-            return navigateToDetail(postID: postID)
+            return communityNavigator.navigateToDetail(postID: postID)
             
         case .memberProfile(let memberID):
-            return navigateToMemberProfile(memberID: memberID)
+            return communityNavigator.navigateToMemberProfile(memberID: memberID)
 
         case .communityComposeCreate:
-            return navigateToCompose(mode: .create)
+            return communityNavigator.navigateToCompose(mode: .create)
 
         case .communityComposeEdit(let post):
-            return navigateToCompose(mode: .edit(post))
+            return communityNavigator.navigateToCompose(mode: .edit(post))
             
         case .communityPostUpdated(let postID):
-            return updateCommunityPostDetail(postID: postID)
+            return communityNavigator.updateCommunityPostDetail(postID: postID)
             
         case .communityPostDeleted(let postID):
-            return deleteCommunityPostDetail(postID: postID)
+            return communityNavigator.deleteCommunityPostDetail(postID: postID)
             
         case .composeNotice:
             let notice = CommunityInfoViewController()
@@ -75,77 +76,5 @@ final class CommunityTabFlow: Flow {
         default:
             return .one(flowContributor: .forwardToParentFlow(withStep: step))
         }
-    }
-}
-
-private extension CommunityTabFlow {
-    func navigateToCompose(
-        mode: CommunityComposeMode
-    ) -> FlowContributors {
-        let viewController = CommunityComposeViewController(mode: mode)
-        viewController.reactor = CommunityComposeReactor(mode: mode)
-        navigationController.pushViewController(viewController, animated: true)
-
-        return .one(
-            flowContributor: .contribute(
-                withNextPresentable: viewController,
-                withNextStepper: viewController
-            )
-        )
-    }
-    
-    func navigateToDetail(postID: UUID) -> FlowContributors {
-        let viewController = CommunityDetailViewController()
-        viewController.hidesBottomBarWhenPushed = true
-        viewController.reactor = CommunityDetailReactor(postID: postID)
-        navigationController.pushViewController(viewController, animated: true)
-
-        return .one(
-            flowContributor: .contribute(
-                withNextPresentable: viewController,
-                withNextStepper: viewController
-            )
-        )
-    }
-    
-    func navigateToMemberProfile(memberID: UUID) -> FlowContributors {
-        let viewController = MemberProfileViewController(memberID: memberID)
-        viewController.hidesBottomBarWhenPushed = true
-        navigationController.pushViewController(viewController, animated: true)
-        
-        return .one(
-            flowContributor: .contribute(
-                withNextPresentable: viewController,
-                withNextStepper: viewController
-            )
-        )
-    }
-    
-    func updateCommunityPostDetail(postID: UUID) -> FlowContributors {
-        navigationController.popViewController(animated: true)
-        
-        let detailViewController = navigationController.viewControllers
-            .compactMap { $0 as? CommunityDetailViewController }
-            .last
-        detailViewController?.refreshPostIfNeeded(postID: postID)
-        
-        return .none
-    }
-    
-    func deleteCommunityPostDetail(postID: UUID) -> FlowContributors {
-        let deletedViewController = navigationController.viewControllers
-            .compactMap { $0 as? CommunityDetailViewController }
-            .last { $0.currentPostID == postID }
-        
-        if let deletedViewController {
-            navigationController.popToViewController(
-                deletedViewController,
-                animated: false
-            )
-        }
-        
-        navigationController.popViewController(animated: true)
-        
-        return .none
     }
 }

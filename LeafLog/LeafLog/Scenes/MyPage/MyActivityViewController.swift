@@ -3,155 +3,129 @@
 //  LeafLog
 //
 
-import Dependencies
-import OSLog
+import ReactorKit
 import RxCocoa
-import RxSwift
 import UIKit
 
-final class MyActivityViewController: BaseViewController {
-    @Dependency(\.communityPostDBManager) private var communityPostDBManager
-    @Dependency(\.supabaseManager) private var supabaseManager
-
+final class MyActivityViewController: BaseViewController, View {
     private let myActivityView = MyActivityView()
-    private var writtenPosts: [CommunityPost] = []
-    private var likedPostIDs: Set<UUID> = []
-    private var authorNicknames: [UUID: String] = [:]
-    private var authorProfileImageURLs: [UUID: URL] = [:]
-    private var postImageURLs: [UUID: URL] = [:]
-    private var selectedTab: MyActivityTab = .written
-    private var sort: PlantCareTimelineSort = .latestFirst
-    private var loadPostsTask: Task<Void, Never>?
-    private let logger = Logger(subsystem: "LeafLog", category: "MyActivityViewController")
 
     override func loadView() {
         view = myActivityView
     }
 
-    override func viewDidLoad() {
-        maximumDynamicTypeCategory = .accessibilityLarge
-        super.viewDidLoad()
-
+    func bind(reactor: CommunityReactor) {
         myActivityView.headerView.rx.backButtonTap
             .map { AppStep.pageBack }
             .bind(to: steps)
             .disposed(by: disposeBag)
 
-        myActivityView.segmentedControl.rx.selectedSegmentIndex
-            .compactMap(MyActivityTab.init(rawValue:))
-            .subscribe(onNext: { [weak self] tab in
-                self?.selectedTab = tab
-                self?.render(tab: tab)
-            })
-            .disposed(by: disposeBag)
-
-        myActivityView.emptyActionButtonTap
-            .compactMap { [weak self] in
-                switch self?.selectedTab {
-                case .written:
-                    return AppStep.communityComposeCreate
-                case .commented:
-                    return AppStep.communityTab
-                case nil:
-                    return nil
-                }
-            }
+        myActivityView.postSelected
+            .map { AppStep.communityDetail(postID: $0.id) }
             .bind(to: steps)
             .disposed(by: disposeBag)
 
-        myActivityView.sortButtonTap
-            .subscribe(onNext: { [weak self] in
-                guard let self else { return }
-                sort = sort.toggled
-                myActivityView.configureSortButton(sort: sort)
-                render(tab: selectedTab)
-            })
+        rx.viewWillAppear
+            .map { _ in CommunityReactor.Action.viewWillAppear }
+            .bind(to: reactor.action)
             .disposed(by: disposeBag)
-    }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        loadWrittenPosts()
-    }
+        myActivityView.refreshControl.rx.controlEvent(.valueChanged)
+            .map { CommunityReactor.Action.refresh }
+            .bind(to: reactor.action)
+            .disposed(by: disposeBag)
 
-    private func render(tab: MyActivityTab) {
-        let unsortedPosts: [CommunityPost] = switch tab {
-        case .written:
-            writtenPosts
-        case .commented:
-            []
-        }
+        reactor.state
+            .map(\.isRefreshing)
+            .distinctUntilChanged()
+            .filter { !$0 }
+            .asDriver(onErrorDriveWith: .empty())
+            .drive { [weak self] _ in self?.myActivityView.refreshControl.endRefreshing() }
+            .disposed(by: disposeBag)
 
-        let posts = unsortedPosts.sorted { lhs, rhs in
-            // 날짜를 읽을 수 없는 게시글은 정렬 방향과 관계없이 마지막에 표시
-            guard let lhsDate = lhs.createdAt else { return false }
-            guard let rhsDate = rhs.createdAt else { return true }
-            switch sort {
-            case .latestFirst:
-                return lhsDate > rhsDate
-            case .oldestFirst:
-                return lhsDate < rhsDate
+        myActivityView.loadNextPage
+            .map { CommunityReactor.Action.loadNextPage }
+            .bind(to: reactor.action)
+            .disposed(by: disposeBag)
+
+        myActivityView.segmentedControl.rx.selectedSegmentIndex
+            .compactMap(MyActivityTab.init(rawValue:))
+            .map { tab in
+                CommunityReactor.Action.selectFeed(
+                    scope: tab == .written ? .written : .commented,
+                    ascending: reactor.currentState.ascending
+                )
             }
-        }
+            .bind(to: reactor.action)
+            .disposed(by: disposeBag)
 
-        myActivityView.render(
-            posts: posts,
-            tab: tab,
-            likedPostIDs: likedPostIDs,
-            authorNicknames: authorNicknames,
-            authorProfileImageURLs: authorProfileImageURLs,
-            postImageURLs: postImageURLs
-        )
-    }
-
-    private func loadWrittenPosts() {
-        loadPostsTask?.cancel()
-        loadPostsTask = Task { [weak self] in
-            guard let self else { return }
-
-            do {
-                let posts = try await communityPostDBManager.fetchMyPosts()
-                let fetchedLikedPostIDs = try await communityPostDBManager.fetchLikedPostIDs(
-                    postIDs: posts.map(\.id)
+        myActivityView.sortSelected
+            .map { sort in
+                CommunityReactor.Action.selectFeed(
+                    scope: reactor.currentState.scope,
+                    ascending: sort == .oldestFirst
                 )
-                let publicProfiles = try await communityPostDBManager.fetchPublicProfiles(
-                    authorIDs: posts.map(\.authorID)
-                )
-                let nicknames = publicProfiles.compactMapValues(\.nickname)
-                let profileImageURLs = await communityPostDBManager
-                    .resolvePublicProfileImageURLs(profiles: publicProfiles)
+            }
+            .bind(to: reactor.action)
+            .disposed(by: disposeBag)
 
-                var resolvedImageURLs: [UUID: URL] = [:]
-                for post in posts {
-                    guard let imagePath = post.firstImagePath else { continue }
-
-                    do {
-                        if let imageURL = try await supabaseManager.resolveCommunityPostImageURL(
-                            from: imagePath,
-                            cacheKey: post.id.uuidString
-                        ) {
-                            resolvedImageURLs[post.id] = imageURL
-                        }
-                    } catch {
-                        logger.error(
-                            "Community post image URL resolution failed. postID: \(post.id.uuidString, privacy: .public), error: \(String(describing: error), privacy: .private)"
-                        )
-                    }
+        myActivityView.emptyActionButtonTap
+            .subscribe(with: self) { owner, _ in
+                let state = reactor.currentState
+                guard !state.isLoadingPage, state.posts.isEmpty else { return }
+                if state.hasEmptyPageError {
+                    reactor.action.onNext(.refresh)
+                } else if state.hasLoadedPosts {
+                    owner.steps.accept(state.scope == .written ? AppStep.communityComposeCreate : AppStep.communityTab)
                 }
-
-                guard !Task.isCancelled else { return }
-                writtenPosts = posts
-                likedPostIDs = fetchedLikedPostIDs
-                authorNicknames = nicknames
-                authorProfileImageURLs = profileImageURLs
-                postImageURLs = resolvedImageURLs
-                render(tab: selectedTab)
-            } catch {
-                guard !Task.isCancelled else { return }
-                let message = (error as? AuthError)?.userMessage
-                    ?? "작성한 게시글을 불러오지 못했어요. 잠시 후 다시 시도해주세요."
-                steps.accept(AppStep.alert("오류", message))
             }
-        }
+            .disposed(by: disposeBag)
+
+        reactor.state
+            .distinctUntilChanged { $0.feedRevision == $1.feedRevision }
+            .asDriver(onErrorDriveWith: .empty())
+            .drive { [weak self] state in
+                self?.myActivityView.render(
+                    posts: state.posts,
+                    likedPostIDs: state.likedPostIDs,
+                    authorNicknames: state.authorNicknames,
+                    authorProfileImageURLs: state.authorProfileImageURLs,
+                    postImageURLs: state.postImageURLs
+                )
+            }
+            .disposed(by: disposeBag)
+
+        reactor.state
+            .map { state -> MyActivityEmptyView.Content? in
+                guard !state.isLoadingPage, state.posts.isEmpty else { return nil }
+                if state.hasEmptyPageError { return .loadFailed }
+                guard state.hasLoadedPosts else { return nil }
+                return .empty(state.scope == .written ? .written : .commented)
+            }
+            .distinctUntilChanged()
+            .asDriver(onErrorDriveWith: .empty())
+            .drive { [weak self] content in
+                self?.myActivityView.setEmptyState(content)
+            }
+            .disposed(by: disposeBag)
+
+        reactor.state
+            .distinctUntilChanged { $0.scope == $1.scope && $0.ascending == $1.ascending }
+            .asDriver(onErrorDriveWith: .empty())
+            .drive { [weak self] state in
+                self?.myActivityView.configureSortButton(
+                    sort: state.ascending ? .oldestFirst : .latestFirst
+                )
+                self?.myActivityView.scrollToTop()
+            }
+            .disposed(by: disposeBag)
+
+        reactor.pulse(\.$errorMessage)
+            .compactMap { $0 }
+            .asDriver(onErrorDriveWith: .empty())
+            .drive { [weak self] message in
+                self?.steps.accept(AppStep.alert("오류", message))
+            }
+            .disposed(by: disposeBag)
     }
 }

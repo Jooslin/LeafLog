@@ -22,6 +22,8 @@ final class CommunityView: UIView {
         let button = SelectionButton(title: category?.title ?? "전체")
         button.setContentHuggingPriority(.required, for: .horizontal)
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        button.configuration?.titleLineBreakMode = .byTruncatingTail
+        button.titleLabel?.numberOfLines = 1
         return button
     }
 
@@ -46,7 +48,6 @@ final class CommunityView: UIView {
     private lazy var categoryStackView = UIStackView(arrangedSubviews: categoryButtons).then {
         $0.axis = .horizontal
         $0.spacing = 8
-        $0.alignment = .center
         $0.distribution = .fill
     }
 
@@ -184,12 +185,6 @@ final class CommunityView: UIView {
         categoryScrollView.addSubview(categoryStackView)
         collectionView.refreshControl = refreshControl
 
-        categoryButtons.forEach { button in
-            button.snp.makeConstraints {
-                $0.width.equalTo(button.intrinsicContentSize.width)
-            }
-        }
-
         titleView.snp.makeConstraints {
             $0.top.equalTo(safeAreaLayoutGuide)
             $0.horizontalEdges.equalToSuperview()
@@ -274,24 +269,7 @@ extension Reactive where Base: CommunityView {
     }
 
     var loadNextPage: Observable<Void> {
-        let approachingLastItem = base.collectionView.rx.willDisplayCell
-            .filter { [weak base] _, indexPath in
-                guard let base, !base.posts.isEmpty else { return false }
-                return indexPath.item >= base.posts.count - 5
-            }
-            .map { _ in () }
-
-        // 에러 발생 후 다시 스크롤 하면 기존 피드 삭제하지않고 다시 같은 페이지 불러오기
-        let scrollingNearBottom = base.collectionView.rx.didScroll
-            .filter { [weak base] in
-                guard let base, !base.posts.isEmpty else { return false }
-                let collectionView = base.collectionView
-                guard collectionView.isDragging || collectionView.isDecelerating else { return false }
-                return collectionView.contentOffset.y + collectionView.bounds.height
-                    >= collectionView.contentSize.height - 500
-            }
-
-        return Observable.merge(approachingLastItem, scrollingNearBottom)
+        base.collectionView.rx.loadNextPage
     }
 
     var refresh: ControlEvent<Void> {

@@ -11,6 +11,7 @@ import ReactorKit
 
 final class MyInfoTabFlow: Flow {
     private let navigationController = UINavigationController()
+    private lazy var communityNavigator = CommunityPostNavigator(navigationController: navigationController)
     
     var root: any RxFlow.Presentable { navigationController }
     
@@ -35,10 +36,36 @@ final class MyInfoTabFlow: Flow {
 
         case .myActivity:
             let viewController = MyActivityViewController()
+            viewController.reactor = CommunityReactor(scope: .written)
             viewController.hidesBottomBarWhenPushed = true
             navigationController.pushViewController(viewController, animated: true)
             return .one(flowContributor: .contribute(withNextPresentable: viewController, withNextStepper: viewController))
             
+        case .communityDetail(let postID):
+            return communityNavigator.navigateToDetail(postID: postID)
+
+        case .memberProfile(let memberID):
+            return communityNavigator.navigateToMemberProfile(memberID: memberID)
+
+        case .communityComposeEdit(let post):
+            return communityNavigator.navigateToCompose(mode: .edit(post))
+
+        case .communityPostUpdated(let postID):
+            return communityNavigator.updateCommunityPostDetail(postID: postID)
+
+        case .communityPostDeleted(let postID):
+            return communityNavigator.deleteCommunityPostDetail(postID: postID)
+
+        case .composeNotice:
+            let notice = CommunityInfoViewController()
+            notice.modalPresentationStyle = .overCurrentContext
+            navigationController.present(notice, animated: false)
+            return .none
+
+        case .pageBack:
+            navigationController.popViewController(animated: true)
+            return .none
+
         case let .confirmAlert(title, message, okTitle, onConfirm):
             let alert = UIAlertController(
                 title: title,
