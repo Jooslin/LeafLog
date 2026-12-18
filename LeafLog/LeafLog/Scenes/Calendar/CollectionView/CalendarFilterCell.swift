@@ -65,7 +65,7 @@ extension CalendarFilterCell {
         let stackView = UIStackView(arrangedSubviews: buttons).then {
             $0.axis = .horizontal
             $0.spacing = 8
-            $0.distribution = .fillEqually
+            $0.distribution = .fillProportionally
         }
         
         return stackView
