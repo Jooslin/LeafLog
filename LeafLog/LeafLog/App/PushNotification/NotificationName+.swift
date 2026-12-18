@@ -8,6 +8,8 @@
 import Foundation
 
 extension Notification.Name {
+    static let communityPostCreated = Notification.Name("communityPostCreated")
+    static let communityPostDeleted = Notification.Name("communityPostDeleted")
     static let leafLogRemoteNotificationReceived = Notification.Name("leafLogRemoteNotificationReceived")
     static let leafLogNotificationReadStateChanged = Notification.Name("leafLogNotificationReadStateChanged")
 }

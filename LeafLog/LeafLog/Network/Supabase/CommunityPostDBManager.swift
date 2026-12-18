@@ -96,7 +96,9 @@ final class CommunityPostDBManager {
 extension CommunityPostDBManager {
     // Create
     func createPost(input: CommunityPostSaveInput) async throws -> CommunityPost {
-        try await savePost(function: "create_community_post", input: input)
+        let post = try await savePost(function: "create_community_post", input: input)
+        NotificationCenter.default.post(name: .communityPostCreated, object: post.id)
+        return post
     }
 
     // Update
@@ -133,6 +135,7 @@ extension CommunityPostDBManager {
                     params: CommunityPostDeleteRPCParameters(postID: id)
                 )
                 .execute()
+            NotificationCenter.default.post(name: .communityPostDeleted, object: id)
         } catch let error as AuthError {
             throw error
         } catch {

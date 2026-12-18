@@ -26,7 +26,6 @@ final class MyActivityViewController: BaseViewController, View {
             .disposed(by: disposeBag)
 
         rx.viewWillAppear
-            .take(1)
             .map { _ in CommunityReactor.Action.viewWillAppear }
             .bind(to: reactor.action)
             .disposed(by: disposeBag)

@@ -9,6 +9,7 @@ import Dependencies
 import Foundation
 import OSLog
 import ReactorKit
+import RxCocoa
 
 final class CommunityReactor: Reactor {
     enum Action {
@@ -22,6 +23,8 @@ final class CommunityReactor: Reactor {
     }
 
     enum Mutation {
+        case postCreated
+        case postDeleted(UUID)
         case beginPage(UUID, category: PostCategory?, scope: CommunityFeedScope, ascending: Bool, isRefreshing: Bool)
         case pageFailed(UUID, String)
         case setPosts(
@@ -51,6 +54,7 @@ final class CommunityReactor: Reactor {
         var activeRequestID: UUID?
         var isLoadingPage = false
         var hasLoadedPosts = false
+        var needsFeedRefresh = true
         var nextCursor: CommunityPostCursor?
         var hasMorePages = true
         var feedRevision = 0
@@ -69,11 +73,23 @@ final class CommunityReactor: Reactor {
     @Dependency(\.supabaseManager) private var supabaseManager
     private let logger = Logger(subsystem: "LeafLog", category: "CommunityReactor")
 
+    func transform(mutation: Observable<Mutation>) -> Observable<Mutation> {
+        let notifications = NotificationCenter.default.rx
+        let created = notifications.notification(.communityPostCreated)
+            .map { _ in Mutation.postCreated }
+        let deleted = notifications.notification(.communityPostDeleted)
+            .compactMap { $0.object as? UUID }
+            .map(Mutation.postDeleted)
+
+        return .merge(mutation, Observable.merge(created, deleted).observe(on: MainScheduler.instance))
+    }
+
     func mutate(action: Action) -> Observable<Mutation> {
         switch action {
         case .viewWillAppear:
+            let reload = currentState.needsFeedRefresh && !currentState.isLoadingPage
             return .concat(
-                loadPage(reset: true, category: currentState.selectedCategory),
+                reload ? loadPage(reset: true, category: currentState.selectedCategory) : .empty(),
                 currentState.scope == .all ? refreshUnreadNotificationState() : .empty()
             )
 
@@ -85,7 +101,7 @@ final class CommunityReactor: Reactor {
             )
 
         case .loadNextPage:
-            guard !currentState.isLoadingPage, currentState.hasMorePages else {
+            guard !currentState.needsFeedRefresh, !currentState.isLoadingPage, currentState.hasMorePages else {
                 return .empty()
             }
             return loadPage(reset: false, category: currentState.selectedCategory)
@@ -112,6 +128,19 @@ final class CommunityReactor: Reactor {
         var newState = state
 
         switch mutation {
+        case .postCreated, .postDeleted:
+            // 진행 중이던 요청이 삭제된 글을 다시 표시하지 않도록 무효화합니다.
+            newState.activeRequestID = nil
+            newState.isLoadingPage = false
+            newState.isRefreshing = false
+            newState.needsFeedRefresh = true
+            if case let .postDeleted(id) = mutation, state.posts.contains(where: { $0.id == id }) {
+                newState.posts.removeAll { $0.id == id }
+                newState.likedPostIDs.remove(id)
+                newState.postImageURLs[id] = nil
+                newState.feedRevision += 1
+            }
+
         case let .beginPage(requestID, category, scope, ascending, isRefreshing):
             if category != state.selectedCategory || scope != state.scope || ascending != state.ascending {
                 newState.posts = []
@@ -143,6 +172,7 @@ final class CommunityReactor: Reactor {
             // 새로고침이나 카테고리 변경 전에 시작한 요청의 응답은 무시
             guard state.activeRequestID == requestID else { return state }
             if isFirstPage {
+                newState.needsFeedRefresh = false
                 newState.posts = posts
                 newState.likedPostIDs = likedPostIDs
                 newState.authorNicknames = authorNicknames
