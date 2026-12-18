@@ -54,6 +54,7 @@ final class CommunityReactor: Reactor {
         var activeRequestID: UUID?
         var isLoadingPage = false
         var hasLoadedPosts = false
+        var hasEmptyPageError = false
         var needsFeedRefresh = true
         var nextCursor: CommunityPostCursor?
         var hasMorePages = true
@@ -157,6 +158,7 @@ final class CommunityReactor: Reactor {
             newState.ascending = ascending
             newState.selectedCategory = category
             newState.activeRequestID = requestID
+            newState.hasEmptyPageError = false
             newState.isLoadingPage = true
             newState.isRefreshing = isRefreshing
 
@@ -202,7 +204,10 @@ final class CommunityReactor: Reactor {
             newState.activeRequestID = nil
             newState.isLoadingPage = false
             newState.isRefreshing = false
-            newState.errorMessage = message
+            newState.hasEmptyPageError = state.posts.isEmpty
+            if !newState.hasEmptyPageError || state.scope == .all {
+                newState.errorMessage = message
+            }
 
         case .setHasUnreadNotification(let hasUnreadNotification):
             newState.hasUnreadNotification = hasUnreadNotification

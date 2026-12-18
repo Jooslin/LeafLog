@@ -36,13 +36,23 @@ final class MyActivityEmptyView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(for tab: MyActivityTab) {
-        titleLabel.text = tab.emptyTitle
-        descriptionLabel.text = tab.emptyDescription
-        actionButton.isUserInteractionEnabled = true
+    enum Content: Equatable {
+        case empty(MyActivityTab)
+        case loadFailed
+    }
 
+    func configure(_ content: Content) {
         var configuration = UIButton.Configuration.filled()
-        configuration.title = tab.emptyButtonTitle
+        switch content {
+        case .empty(let tab):
+            titleLabel.text = tab.emptyTitle
+            descriptionLabel.text = tab.emptyDescription
+            configuration.title = tab.emptyButtonTitle
+        case .loadFailed:
+            titleLabel.text = "게시글을 불러오지 못했어요"
+            descriptionLabel.text = "잠시 후 다시 시도해 주세요."
+            configuration.title = "다시 시도"
+        }
         configuration.baseForegroundColor = .primary800
         configuration.background.backgroundColor = .primary200
         configuration.background.cornerRadius = 8

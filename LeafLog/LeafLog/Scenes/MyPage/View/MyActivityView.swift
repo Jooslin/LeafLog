@@ -121,7 +121,6 @@ final class MyActivityView: UIView {
 
     func render(
         posts: [CommunityPost],
-        tab: MyActivityTab,
         likedPostIDs: Set<UUID>,
         authorNicknames: [UUID: String],
         authorProfileImageURLs: [UUID: URL],
@@ -134,18 +133,15 @@ final class MyActivityView: UIView {
         self.authorProfileImageURLs = authorProfileImageURLs
         self.postImageURLs = postImageURLs
 
-        if posts.isEmpty {
-            emptyView.configure(for: tab)
-        }
-
         var snapshot = NSDiffableDataSourceSnapshot<Int, CommunityPost>()
         snapshot.appendSections([0])
         snapshot.appendItems(posts)
         dataSource.apply(snapshot, animatingDifferences: animated)
     }
 
-    func setEmptyStateVisible(_ isVisible: Bool) {
-        emptyView.isHidden = !isVisible
+    func setEmptyState(_ content: MyActivityEmptyView.Content?) {
+        emptyView.isHidden = content == nil
+        if let content { emptyView.configure(content) }
     }
 
     func scrollToTop() {

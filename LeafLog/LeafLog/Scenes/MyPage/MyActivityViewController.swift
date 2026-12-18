@@ -70,12 +70,15 @@ final class MyActivityViewController: BaseViewController, View {
             .disposed(by: disposeBag)
 
         myActivityView.emptyActionButtonTap
-            .map { _ in
-                reactor.currentState.scope == .written
-                    ? AppStep.communityComposeCreate
-                    : AppStep.communityTab
+            .subscribe(with: self) { owner, _ in
+                let state = reactor.currentState
+                guard !state.isLoadingPage, state.posts.isEmpty else { return }
+                if state.hasEmptyPageError {
+                    reactor.action.onNext(.refresh)
+                } else if state.hasLoadedPosts {
+                    owner.steps.accept(state.scope == .written ? AppStep.communityComposeCreate : AppStep.communityTab)
+                }
             }
-            .bind(to: steps)
             .disposed(by: disposeBag)
 
         reactor.state
@@ -84,7 +87,6 @@ final class MyActivityViewController: BaseViewController, View {
             .drive { [weak self] state in
                 self?.myActivityView.render(
                     posts: state.posts,
-                    tab: state.scope == .written ? .written : .commented,
                     likedPostIDs: state.likedPostIDs,
                     authorNicknames: state.authorNicknames,
                     authorProfileImageURLs: state.authorProfileImageURLs,
@@ -94,11 +96,16 @@ final class MyActivityViewController: BaseViewController, View {
             .disposed(by: disposeBag)
 
         reactor.state
-            .map { $0.hasLoadedPosts && !$0.isLoadingPage && $0.posts.isEmpty }
+            .map { state -> MyActivityEmptyView.Content? in
+                guard !state.isLoadingPage, state.posts.isEmpty else { return nil }
+                if state.hasEmptyPageError { return .loadFailed }
+                guard state.hasLoadedPosts else { return nil }
+                return .empty(state.scope == .written ? .written : .commented)
+            }
             .distinctUntilChanged()
             .asDriver(onErrorDriveWith: .empty())
-            .drive { [weak self] isVisible in
-                self?.myActivityView.setEmptyStateVisible(isVisible)
+            .drive { [weak self] content in
+                self?.myActivityView.setEmptyState(content)
             }
             .disposed(by: disposeBag)
 
