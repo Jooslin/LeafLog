@@ -134,13 +134,17 @@ final class MemberProfileViewController: BaseViewController, View {
     }
 
     private func presentMemberActionSheet() {
+        presentReportReasonActionSheet()
+    }
+
+    private func presentReportConfirmAlert(reason: CommunityReportReason) {
         let alertController = UIAlertController(
             title: "이 회원을 신고하시겠습니까?",
-            message: nil,
+            message: "허위 신고는 반영되지 않을 수 있습니다.",
             preferredStyle: .alert
         )
-        alertController.addAction(UIAlertAction(title: "신고", style: .destructive) { [weak self] _ in
-            self?.presentReportReasonActionSheet()
+        alertController.addAction(UIAlertAction(title: "신고하기", style: .destructive) { [weak self] _ in
+            self?.reactor?.action.onNext(.reportReasonSelected(reason))
         })
         alertController.addAction(UIAlertAction(title: "취소", style: .cancel))
         present(alertController, animated: true)
@@ -172,7 +176,7 @@ final class MemberProfileViewController: BaseViewController, View {
 
         CommunityReportReason.allCases.forEach { reason in
             alertController.addAction(UIAlertAction(title: reason.title, style: .destructive) { [weak self] _ in
-                self?.reactor?.action.onNext(.reportReasonSelected(reason))
+                self?.presentReportConfirmAlert(reason: reason)
             })
         }
 
