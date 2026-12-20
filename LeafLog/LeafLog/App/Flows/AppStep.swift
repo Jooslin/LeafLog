@@ -29,14 +29,18 @@ enum AppStep: Step {
     case endPlantRegisterEdit
     case endPlantDelete
     case calendarTab
+    case communityTab
     case myInfoTab
     case profileEdit // 프로필 수정 화면
+    case myActivity
     case record(plantID: UUID, date: Date = Date())
     
     // Global
     case alert(String, String) // (타이틀, 메세지)
     case pageBack
     case alarmCenter
+    case alarmCategoryLeaving(AppNotificationCategory)
+    case alarmPageBack
     
     // PlantTab
     case plantRegister
@@ -57,7 +61,17 @@ enum AppStep: Step {
         onConfirm: () -> Void
     )
     
+    //CommunityTab
+    case communityDetail(postID: UUID)
+    case memberProfile(memberID: UUID)
+    case communityComposeCreate
+    case communityComposeEdit(CommunityPost)
+    case communityPostUpdated(postID: UUID)
+    case communityPostDeleted(postID: UUID)
+    case composeNotice
+    
     // MyInfoTab
     case profileImageSourceSheet
     case notificationAuthorizationRequired(onSettingsSelected: () -> Void)
+    case alarmSetting
 }

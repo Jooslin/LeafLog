@@ -10,19 +10,45 @@ import Foundation
 enum AppNotificationCategory: String, Codable {
     case management
     case community
+    
+    var segmentIndex: Int {
+        switch self {
+        case .management: 0
+        case .community: 1
+        }
+    }
+    
+    init?(segmentIndex: Int) {
+        switch segmentIndex {
+        case 0: self = .management
+        case 1: self = .community
+        default: return nil
+        }
+    }
 }
 
 enum AppNotificationType: String, Codable {
-    case general
+    // management
     case wateringReminder = "watering_reminder"
+    
+    //community
+    case favorite
+    case comment
+
+    case app
+    
     case unknown
 
     init(rawValue: String) {
         switch rawValue {
-        case "general":
-            self = .general
         case "watering_reminder":
             self = .wateringReminder
+        case "favorite":
+            self = .favorite
+        case "comment":
+            self = .comment
+        case "app":
+            self = .app
         default:
             self = .unknown
         }
@@ -35,6 +61,7 @@ struct AppNotificationMetadata: Codable, Hashable {
     let primaryPlantName: String?
     let plantCount: Int?
     let notificationDate: LocalDate?
+    let postID: UUID?
 
     enum CodingKeys: String, CodingKey {
         case plantIDs = "plant_ids"
@@ -42,6 +69,7 @@ struct AppNotificationMetadata: Codable, Hashable {
         case primaryPlantName = "primary_plant_name"
         case plantCount = "plant_count"
         case notificationDate = "notification_date"
+        case postID = "post_id"
     }
     
     init(
@@ -49,13 +77,15 @@ struct AppNotificationMetadata: Codable, Hashable {
         plantNames: [String] = [],
         primaryPlantName: String? = nil,
         plantCount: Int? = nil,
-        notificationDate: LocalDate? = nil
+        notificationDate: LocalDate? = nil,
+        postID: UUID? = nil
     ) {
         self.plantIDs = plantIDs
         self.plantNames = plantNames
         self.primaryPlantName = primaryPlantName
         self.plantCount = plantCount
         self.notificationDate = notificationDate
+        self.postID = postID
     }
     
     init(from decoder: Decoder) throws {
@@ -66,6 +96,7 @@ struct AppNotificationMetadata: Codable, Hashable {
         primaryPlantName = try container.decodeIfPresent(String.self, forKey: .primaryPlantName)
         plantCount = try container.decodeIfPresent(Int.self, forKey: .plantCount)
         notificationDate = try container.decodeIfPresent(LocalDate.self, forKey: .notificationDate)
+        postID = try container.decodeIfPresent(UUID.self, forKey: .postID)
     }
 }
 
@@ -157,5 +188,17 @@ struct AppNotification: Codable, Hashable {
         notificationDate = try container.decodeIfPresent(LocalDate.self, forKey: .notificationDate)
         sentAt = try container.decodeIfPresent(Date.self, forKey: .sentAt)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
+    }
+}
+
+struct CommunityNotificationGroup: Decodable {
+    let notificationID: UUID
+    let firstActorNickname: String
+    let participantIDs: [UUID]
+
+    enum CodingKeys: String, CodingKey {
+        case notificationID = "notification_id"
+        case firstActorNickname = "first_actor_nickname"
+        case participantIDs = "participant_ids"
     }
 }
