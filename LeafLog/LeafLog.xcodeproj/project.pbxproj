@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		0AE522C22F85FECF0075F8D6 /* XMLCoder in Frameworks */ = {isa = PBXBuildFile; productRef = 0AE522C12F85FECF0075F8D6 /* XMLCoder */; };
-		0AE522C42F8600A50075F8D6 /* Secrets.xcconfig in Resources */ = {isa = PBXBuildFile; fileRef = 0AE522C32F8600A50075F8D6 /* Secrets.xcconfig */; };
 		16389C8E2F9B7C910032D695 /* RxKeyboard in Frameworks */ = {isa = PBXBuildFile; productRef = 16389C8D2F9B7C910032D695 /* RxKeyboard */; };
 		16389FFC2F9F03CE0032D695 /* TensorFlowLiteSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 16389FFB2F9F03CE0032D695 /* TensorFlowLiteSwift */; };
 		1666DE962F88B6BF00811FBB /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = 1666DE952F88B6BF00811FBB /* FirebaseMessaging */; };
@@ -57,6 +56,10 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				16AD0E3F2F7FAFE400C98732 /* Exceptions for "LeafLog" folder in "LeafLog" target */,
+			);
+			explicitFolders = (
+				Util/DesignConfiguration,
+				Util/Presentation,
 			);
 			path = LeafLog;
 			sourceTree = "<group>";
@@ -186,7 +189,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2610;
-				LastUpgradeCheck = 2610;
+				LastUpgradeCheck = 2730;
 				TargetAttributes = {
 					16AD0E2C2F7FAFE200C98732 = {
 						CreatedOnToolsVersion = 26.1;
@@ -234,7 +237,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				0AE522C42F8600A50075F8D6 /* Secrets.xcconfig in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
